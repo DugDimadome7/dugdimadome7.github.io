@@ -3,7 +3,7 @@
 **This site is where all of my projects will be listed, they are all updated as they are completed, posts to LinkedIn will be made to keep you up to date on changes to the site.**
 
 **The current project development roadmap includes:**
-- Building and simulating a secure server using pyhton.
+- Building the backend of a secure server using pyhton.
 - Building a secure home lab utilising vmware, wazuh, docker, pfsense, etc. (More information on this will be available once the project has begun.)
 - Simulating a businesses network using cisco packet tracer.
 - Building a website and pen testing it.
