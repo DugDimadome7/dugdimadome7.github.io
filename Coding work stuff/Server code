@@ -158,157 +158,162 @@ def permissions(path, username):
 while True:
     client, addr = server.accept()
 
-    client = context.wrap_socket(client, server_side=True)
+    try:
+        client = context.wrap_socket(client, server_side=True)
 
-    while True:
-        time_log = time.time()
+        while True:
+            time_log = time.time()
 
 
 
-        buffer = b""
+            buffer = b""
 
-        while b"\r\n\r\n" not in buffer:
-            client_msg = client.recv(1024)
+            while b"\r\n\r\n" not in buffer:
+                client_msg = client.recv(1024)
 
-            if not client_msg:
+                if not client_msg:
+                    break
+
+                print(f"Receiving data from {addr}:\n")
+                buffer += client_msg
+
+            if b"\r\n\r\n" not in buffer:
                 break
 
-            print(f"Receiving data from {addr}:\n")
-            buffer += client_msg
-
-        if b"\r\n\r\n" not in buffer:
-            break
-
-        if not buffer:
-            break
-
-        header_section, body = buffer.split(b"\r\n\r\n", 1)
-
-        messages = header_section.decode().split("\r\n")
-
-        method, path, version = messages[0].split(" ")
-
-        headers = {}
-
-        for line in messages[1:]:
-            key, value = line.split(":", 1)
-            headers[key] = value.strip()
-
-        content_len = int(headers.get("Content-Length", 0))
-
-        while len(body) < content_len:
-            body_data = client.recv(1024)
-
-            if not body_data:
+            if not buffer:
                 break
 
-            body += body_data
+            header_section, body = buffer.split(b"\r\n\r\n", 1)
 
-        request_data = {
-            "method": method,
-            "path": path,
-            "version": version,
-            "headers": headers,
-            "body": body.decode()
-        }
+            messages = header_section.decode().split("\r\n")
 
-        print(f"#Request Line: \n{messages[0]}")
+            method, path, version = messages[0].split(" ")
 
-        print("\n#Headers:")
-        for key, value in request_data["headers"].items():
-            print(f"{key}: {value}")
+            headers = {}
 
-        print(f"\nBody:\n{body.decode()}")
+            for line in messages[1:]:
+                key, value = line.split(":", 1)
+                headers[key] = value.strip()
 
-        status_code = "404 NOT FOUND"
-        response_body = b"ERROR 404, PAGE NOT FOUND."
-        session_id = None
+            content_len = int(headers.get("Content-Length", 0))
 
-        cookie_get = headers.get("Cookie", "")
-        cookie = cookie_get.removeprefix("session_id=")
-        username = None
+            while len(body) < content_len:
+                body_data = client.recv(1024)
 
-        if cookie in sessions:
-            username = sessions[cookie]
+                if not body_data:
+                    break
 
-        match (request_data["method"]):
-            case "GET":
-                status_code, response_body = permissions(request_data["path"], username)
+                body += body_data
 
-            case "POST":
+            request_data = {
+                "method": method,
+                "path": path,
+                "version": version,
+                "headers": headers,
+                "body": body.decode()
+            }
 
-                if request_data["path"] == "/login":
-                    content_type = headers.get("Content-Type", "")
+            print(f"#Request Line: \n{messages[0]}")
 
-                    if "application/x-www-form-urlencoded" in content_type:
-                        status_code, response_body, session_id = login(request_data["body"])
+            print("\n#Headers:")
+            for key, value in request_data["headers"].items():
+                print(f"{key}: {value}")
 
-                    else:
-                        status_code = "415 UNSUPPORTED MEDIA TYPE"
-                        response_body = b"UNSUPPORTED MEDIA TYPE."
+            print(f"\nBody:\n{body.decode()}")
 
-                else:
+            status_code = "404 NOT FOUND"
+            response_body = b"ERROR 404, PAGE NOT FOUND."
+            session_id = None
+
+            cookie_get = headers.get("Cookie", "")
+            cookie = cookie_get.removeprefix("session_id=")
+            username = None
+
+            if cookie in sessions:
+                username = sessions[cookie]
+
+            match (request_data["method"]):
+                case "GET":
                     status_code, response_body = permissions(request_data["path"], username)
 
-            case _:
-                status_code = "405 METHOD NOT ALLOWED"
-                response_body = b"METHOD NOT ALLOWED"
+                case "POST":
 
-        resp_cont_len = len(response_body)
+                    if request_data["path"] == "/login":
+                        content_type = headers.get("Content-Type", "")
 
-        if session_id is not None:
-            client.send(f"{version} {status_code}\r\n"
-                        f"Set-Cookie: session_id={session_id}\r\n"
-                        f"Content-Type: text/plain\r\n"
-                        f"Content-Length: {resp_cont_len}\r\n"
-                        f"\r\n".encode() + response_body)
+                        if "application/x-www-form-urlencoded" in content_type:
+                            status_code, response_body, session_id = login(request_data["body"])
 
-        else:
-            client.send(f"{version} {status_code}\r\n"
-                        f"Content-Type: text/plain\r\n"
-                        f"Content-Length: {resp_cont_len}\r\n"
-                        f"\r\n".encode() + response_body)
+                        else:
+                            status_code = "415 UNSUPPORTED MEDIA TYPE"
+                            response_body = b"UNSUPPORTED MEDIA TYPE."
 
-    Suc_login = True
-    Failed_login = False
-    Account_locked = False
-    Perma_lock = False
-    Access = False
+                    else:
+                        status_code, response_body = permissions(request_data["path"], username)
 
-    if b"Login successful." in response_body:
-        Suc_login = False
-        Failed_login = True
+                case _:
+                    status_code = "405 METHOD NOT ALLOWED"
+                    response_body = b"METHOD NOT ALLOWED"
 
-    if username in usr_lockout and usr_lockout[1] is not None:
-        Account_locked = True
+            resp_cont_len = len(response_body)
 
-    if username in usr_lockout and usr_lockout[0] >= 12:
-        Perma_lock = True
+            if session_id is not None:
+                client.send(f"{version} {status_code}\r\n"
+                            f"Set-Cookie: session_id={session_id}\r\n"
+                            f"Content-Type: text/plain\r\n"
+                            f"Content-Length: {resp_cont_len}\r\n"
+                            f"\r\n".encode() + response_body)
 
-    if "200 OK." in status_code:
-        Access = True
+            else:
+                client.send(f"{version} {status_code}\r\n"
+                            f"Content-Type: text/plain\r\n"
+                            f"Content-Length: {resp_cont_len}\r\n"
+                            f"\r\n".encode() + response_body)
 
-    if request_data["path"] == "":
-        request_data["path"] = "Path not defined. Connection potentially interrupted."
+            Suc_login = False
+            Failed_login = False
+            Account_locked = False
+            Perma_lock = False
+            Access = False
 
-    if request_data["method"] == "":
-        request_data["method"] = "Method not defined. Connection potentially interrupted."
+            if b"Login successful." in response_body:
+                Suc_login = True
+                Failed_login = False
 
-    with open("file.log", "w") as f:
-        f.write(f"Time of connection: {time_log}.\n"
-                f"Client address: {addr}\n."
-                f"HTTP method: {request_data['method']}\n"
-                f"Requested path: {request_data['path']}\n"
-                f"Successful login: {Suc_login}\n"
-                f"Login failed: {Failed_login}\n"
-                f"Account locked: {Account_locked}\n"
-                f"Permanently locked: {Perma_lock}\n"
-                f"Access granted: {Access}\n"
-                f"")
+            if username in usr_lockout and usr_lockout[username][1] is not None:
+                Account_locked = True
 
-    client.close()
+            if username in usr_lockout and usr_lockout[username][0] >= 12:
+                Perma_lock = True
+
+            if "200 OK" in status_code:
+                Access = True
+
+            if request_data["path"] == "":
+                request_data["path"] = "Path not defined. Connection potentially interrupted."
+
+            if request_data["method"] == "":
+                request_data["method"] = "Method not defined. Connection potentially interrupted."
+
+            with open("file.log", "a") as f:
+                f.write(f"Time of connection: {time_log}.\n"
+                        f"Client address: {addr}\n"
+                        f"HTTP method: {request_data['method']}\n"
+                        f"Requested path: {request_data['path']}\n"
+                        f"Successful login: {Suc_login}\n"
+                        f"Login failed: {Failed_login}\n"
+                        f"Account locked: {Account_locked}\n"
+                        f"Permanently locked: {Perma_lock}\n"
+                        f"Access granted: {Access}\n"
+                        f"")
+
+    except Exception as e:
+        print(f"Error from {addr}: {e!r}")
+
+    finally:
+        client.close()
 
     #Make the log at the top, log each event as it happens and append it to
     #the made log, if the log reads a certain line say the end of one log make
     #it print on a new line so that it is easier to read and so each request can
-    #be easily seen. God just kill me man.
+    #be easily seen.
