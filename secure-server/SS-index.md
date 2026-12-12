@@ -236,12 +236,13 @@ context.load_verify_locations(cafile=CA_path)
 client = context.wrap_socket(client, server_hostname="localhost")
 
 while True:
-    password = input("Password (leave blank to quit): ")
+    username = input("Username (blank to quit): ")
+    password = input("Password: ")
 
-    if not password:
+    if not username:
         break
 
-    body = urlencode({"username": "admin", "password": password})
+    body = urlencode({"username": username, "password": password})
 
     message = (
         "POST /login HTTP/1.1\r\n"
