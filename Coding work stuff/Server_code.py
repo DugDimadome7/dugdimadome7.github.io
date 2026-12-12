@@ -276,14 +276,21 @@ while True:
             Perma_lock = False
             Access = False
 
+            log_usr = username
+            if method == "POST" and path == "/login":
+                log_user = parse_qs(body.decode()).get("username")[0]
+
             if b"Login successful." in response_body:
                 Suc_login = True
                 Failed_login = False
+            elif b"VERIFICATION FAILED." in response_body:
+                Failed_login = True
+                Suc_login = False
 
-            if username in usr_lockout and usr_lockout[username][1] is not None:
+            if log_usr in usr_lockout and usr_lockout[username][1] is not None:
                 Account_locked = True
 
-            if username in usr_lockout and usr_lockout[username][0] >= 12:
+            if log_usr in usr_lockout and usr_lockout[username][0] >= 12:
                 Perma_lock = True
 
             if "200 OK" in status_code:
@@ -298,7 +305,7 @@ while True:
             with open("file.log", "a") as f:
                 f.write(f"Time of connection: {time_log}.\n"
                         f"Client address: {addr}\n"
-                        f"Client username {username}\n"
+                        f"Client username {log_usr}\n"
                         f"HTTP method: {request_data['method']}\n"
                         f"Requested path: {request_data['path']}\n"
                         f"Successful login: {Suc_login}\n"
@@ -306,11 +313,10 @@ while True:
                         f"Account locked: {Account_locked}\n"
                         f"Permanently locked: {Perma_lock}\n"
                         f"Access granted: {Access}\n"
-                        f"SUSPECTED_INTRUSION: {Suc_login}\n"
                         f"")
 
     except Exception as e:
-        print(f"Error from {addr}: {e!r}")
+        print(f"Error from {addr}: {e}")
 
     finally:
         client.close()
